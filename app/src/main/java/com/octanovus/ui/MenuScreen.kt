@@ -174,7 +174,7 @@ internal fun TableHeader(title: String, tableNumber: String, onBack: () -> Unit,
             .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoundIconButton("‹", "Back", onBack)
+        RoundIconButton("Back", onBack) { BackIcon() }
         Text(
             title,
             fontSize = 18.sp,
@@ -226,7 +226,7 @@ private fun SearchBox(query: String, onChange: (String) -> Unit, onSearch: () ->
                     .semantics { contentDescription = "Clear search" },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("\u2715", fontSize = 16.sp, color = Muted)
+                CloseIcon(color = Muted)
             }
         }) else null,
         singleLine = true,

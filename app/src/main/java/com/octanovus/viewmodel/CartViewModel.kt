@@ -117,10 +117,26 @@ class CartViewModel(app: Application) : AndroidViewModel(app) {
      */
     private var requestId: String? = null
 
+    /**
+     * The other half of a dine-in / takeaway pair. When the waiter starts a takeaway from a table's
+     * menu, the table's own cart is parked here, and it comes back when they return to the table
+     * (and the other way round). Any other table clears it.
+     */
+    private var parked: CartState? = null
+
     fun startFor(table: TableInfo) {
-        _state.update {
-            if (it.tableId == table.tableId && it.deliverTo == table.deliverTo) it
-            else CartState(table.tableId, table.number, table.deliverTo)
+        _state.update { cur ->
+            if (cur.tableId == table.tableId && cur.deliverTo == table.deliverTo) return@update cur
+            val samePair = (cur.deliverTo == null && table.deliverTo != null && table.deliverTo == cur.tableNumber) ||
+                (cur.deliverTo != null && table.deliverTo == null && table.number == cur.deliverTo)
+            if (samePair) {
+                val back = parked?.takeIf { it.tableId == table.tableId && it.deliverTo == table.deliverTo }
+                parked = cur.takeIf { it.lines.isNotEmpty() }
+                back ?: CartState(table.tableId, table.number, table.deliverTo)
+            } else {
+                parked = null
+                CartState(table.tableId, table.number, table.deliverTo)
+            }
         }
     }
 
@@ -186,6 +202,14 @@ class CartViewModel(app: Application) : AndroidViewModel(app) {
     fun clear() {
         _state.update { it.copy(lines = emptyMap(), notes = "", customerName = "", customerPhone = "", occupants = null) }
         orderChanged()
+    }
+
+    /** Sign out: forget every cart, including a parked dine-in / takeaway half. */
+    fun reset() {
+        parked = null
+        requestId = null
+        _state.value = CartState()
+        _place.value = PlaceState()
     }
 
     /** The waiter has seen the "Order sent" confirmation. */

@@ -63,6 +63,8 @@ data class MyOrder(
     val step: String,
     val total: Double,
     val items: List<OrderItem>,
+    /** The order's instruction for the kitchen, without the "Takeaway for Table N" line. */
+    val notes: String = "",
 )
 
 /**
@@ -72,6 +74,13 @@ data class MyOrder(
  *                 "items": [ { "id", "name", "quantity", "step" } ] } ] }
  * The desktop lists orders until the table is settled, and keeps served items in the list.
  */
+/** The order notes without the "Takeaway for Table N" line the app adds for takeaway. */
+private fun kitchenNotes(notes: String): String =
+    notes.lines()
+        .filterNot { Regex("^Takeaway for Table .+$", RegexOption.IGNORE_CASE).matches(it.trim()) }
+        .joinToString("\n")
+        .trim()
+
 /** Reads "Takeaway for Table 4" back from the order notes. */
 private fun deliveryTableFrom(notes: String): String? =
     Regex("^Takeaway for Table (.+)$", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
@@ -120,6 +129,7 @@ fun JSONObject.toMyOrders(): List<MyOrder> {
             step = orderStep,
             total = o.optDouble("total", 0.0).let { v -> if (v.isNaN()) 0.0 else v },
             items = items,
+            notes = kitchenNotes(o.text("notes")),
         )
     }
     return list

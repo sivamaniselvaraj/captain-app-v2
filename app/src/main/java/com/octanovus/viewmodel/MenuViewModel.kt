@@ -66,7 +66,14 @@ class MenuViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectCategory(category: String) = _state.update { it.copy(selectedCategory = category) }
 
-    fun onQueryChange(value: String) = _state.update { it.copy(query = value) }
+    /**
+     * A search looks through every category, so typing drops any chosen category chip.
+     * Clearing the search then shows the full menu ("All"), not the category picked before the search.
+     */
+    fun onQueryChange(value: String) = _state.update {
+        if (value.isBlank()) it.copy(query = value)
+        else it.copy(query = value, selectedCategory = null)
+    }
 
     /** Runs until the calling coroutine is cancelled (when the screen is hidden). */
     suspend fun pollLoop() {

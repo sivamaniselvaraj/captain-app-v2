@@ -76,7 +76,7 @@ fun NotificationsScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            RoundIconButton("‹", "Back", onBack)
+            RoundIconButton("Back", onBack) { BackIcon() }
             Text("Notifications", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
 

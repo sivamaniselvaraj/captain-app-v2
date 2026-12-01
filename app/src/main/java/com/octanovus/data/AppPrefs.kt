@@ -54,6 +54,30 @@ class AppPrefs(context: Context) {
         set(value) = plain.edit { putBoolean("pin_set", value) }
 
     /**
+     * Quick open: the waiter turned the PIN screen off on Profile. The PIN is then kept in the
+     * encrypted preferences and sent to /api/pin/verify by the app itself, at launch and when the
+     * desktop asks for the PIN again. Off by default.
+     */
+    val quickOpen: Boolean
+        get() = plain.getBoolean(KEY_QUICK_OPEN, false) && savedPin != null
+
+    /** The PIN kept for quick open. Encrypted; null when quick open is off. */
+    val savedPin: String?
+        get() = secure.getString(KEY_SAVED_PIN, null)
+
+    /** Turns quick open on with a PIN the desktop has just accepted. */
+    fun enableQuickOpen(pin: String) {
+        secure.edit { putString(KEY_SAVED_PIN, pin) }
+        plain.edit { putBoolean(KEY_QUICK_OPEN, true) }
+    }
+
+    /** Turns quick open off and deletes the kept PIN: the PIN screen shows again. */
+    fun disableQuickOpen() {
+        secure.edit { remove(KEY_SAVED_PIN) }
+        plain.edit { putBoolean(KEY_QUICK_OPEN, false) }
+    }
+
+    /**
      * Forgets this pairing: token, PIN flag and waiter name. The desktop address stays,
      * so the pairing screen is pre-filled when the waiter pairs again.
      */
@@ -71,5 +95,7 @@ class AppPrefs(context: Context) {
 
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_DEVICE_TOKEN = "device_token"
+        private const val KEY_SAVED_PIN = "saved_pin"
+        private const val KEY_QUICK_OPEN = "quick_open"
     }
 }

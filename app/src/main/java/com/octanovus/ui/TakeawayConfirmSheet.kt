@@ -18,40 +18,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-/** A small shopping-bag outline, the takeaway symbol. */
-@Composable
-internal fun BagIcon(modifier: Modifier = Modifier, color: Color = Ink) {
-    DrawCanvas(modifier.size(22.dp)) {
-        val s = size.width / 24f
-        val stroke = Stroke(width = 2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val body = Path().apply {
-            moveTo(5f * s, 8f * s)
-            lineTo(19f * s, 8f * s)
-            lineTo(18f * s, 20f * s)
-            lineTo(6f * s, 20f * s)
-            close()
-        }
-        drawPath(body, color, style = stroke)
-        val handle = Path().apply {
-            moveTo(9f * s, 8f * s)
-            lineTo(9f * s, 6f * s)
-            arcTo(Rect(9f * s, 3f * s, 15f * s, 9f * s), 180f, 180f, false)
-            lineTo(15f * s, 8f * s)
-        }
-        drawPath(handle, color, style = stroke)
-    }
-}
 
 /**
  * Bottom sheet shown when the waiter taps the bag on a table's menu. Starting a takeaway opens the

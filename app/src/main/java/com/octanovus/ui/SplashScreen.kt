@@ -67,9 +67,10 @@ fun SplashScreen(
     Column(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
+            .weight(1f)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 32.dp, vertical = 40.dp),
+            .padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -105,6 +106,13 @@ fun SplashScreen(
             return@Column
         }
 
+        if (s.autoUnlocking) {
+            // Quick open (PIN screen turned off on Profile): the app is entering the kept PIN.
+            Spacer(Modifier.height(24.dp))
+            Text("Opening tables...", color = Muted, textAlign = TextAlign.Center)
+            return@Column
+        }
+
         Spacer(Modifier.height(16.dp))
         Text("Enter your PIN", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         PinDots(length = s.pin.length)
@@ -115,7 +123,7 @@ fun SplashScreen(
         Keypad(onDigit = vm::onDigit, onDelete = vm::onDelete)
     }
 
-    if (s.signedInAs == null) {
+    if (s.signedInAs == null && !s.autoUnlocking) {
         Button(
             onClick = vm::submitPin,
             enabled = s.reachable && !s.busy && s.pin.length >= SplashViewModel.MIN_PIN,
@@ -231,7 +239,7 @@ internal fun Keypad(onDigit: (String) -> Unit, onDelete: () -> Unit) {
                         "⌫" -> TextButton(
                             onClick = onDelete,
                             modifier = Modifier.size(72.dp),
-                        ) { Text(key, fontSize = 22.sp, color = Ink) }
+                        ) { BackspaceIcon() }
                         else -> Button(
                             onClick = { onDigit(key) },
                             modifier = Modifier.size(72.dp),

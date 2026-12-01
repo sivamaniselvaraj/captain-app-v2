@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -163,7 +164,7 @@ private fun Header(s: OrdersState, onBack: () -> Unit, onNotifications: () -> Un
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        RoundIconButton("‹", "Back", onBack)
+        RoundIconButton("Back", onBack) { BackIcon() }
         Column(Modifier.weight(1f)) {
             Text("My orders", fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text(DateFormat.format(s.now), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
@@ -171,10 +172,9 @@ private fun Header(s: OrdersState, onBack: () -> Unit, onNotifications: () -> Un
         // The bell opens Notifications. The red badge counts the ones not opened yet.
         Box {
             RoundIconButton(
-                "\uD83D\uDD14",
                 if (unread > 0) "Notifications, $unread new" else "Notifications",
                 onNotifications,
-            )
+            ) { BellIcon() }
             if (unread > 0) {
                 Box(
                     modifier = Modifier
@@ -297,7 +297,7 @@ private fun FilterField(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(selected, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                Text("▾", fontSize = 14.sp)
+                ChevronIcon(size = 14.dp)
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 options.forEach { (value, text) ->
@@ -355,7 +355,7 @@ private fun TableCard(
                     .background(Color(0xFFF2F2EF)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("🍴", fontSize = 18.sp)
+                ForkKnifeIcon()
             }
             Column(Modifier.weight(1f)) {
                 val place = group.floor.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
@@ -367,7 +367,7 @@ private fun TableCard(
                 Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(summary, fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
             }
-            Text(if (expanded) "⌃" else "⌄", fontSize = 16.sp, color = Muted)
+            ChevronIcon(up = expanded, color = Muted)
         }
 
         if (expanded) {
@@ -379,6 +379,19 @@ private fun TableCard(
                         fontSize = 12.sp,
                         color = Muted,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 2.dp),
+                    )
+                }
+                if (order.notes.isNotBlank()) {
+                    // The order's instruction for the kitchen, as sent from View order.
+                    Text(
+                        "Note: ${order.notes}",
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Canvas)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                     )
                 }
                 order.items.forEach { item ->
@@ -428,6 +441,15 @@ private fun ItemRow(
     ) {
         Column(Modifier.weight(1f)) {
             Text(item.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            if (item.note.isNotBlank()) {
+                Text(
+                    item.note,
+                    fontSize = 12.sp,
+                    color = Muted,
+                    fontStyle = FontStyle.Italic,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
             StepChip(item.step, s)
         }
         Text("${item.quantity}×", fontSize = 16.sp, fontWeight = FontWeight.Bold)

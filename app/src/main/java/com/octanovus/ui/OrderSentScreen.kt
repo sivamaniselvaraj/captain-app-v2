@@ -54,7 +54,7 @@ fun OrderSentScreen(
                     .background(OkGreen),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("✓", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                CheckIcon(color = Color.White)
             }
             Text("Order sent", fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Text(

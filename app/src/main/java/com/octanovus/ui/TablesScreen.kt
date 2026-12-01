@@ -159,6 +159,7 @@ fun TablesScreen(
         }
     }
 }
+
 @Composable
 private fun Header(onProfile: () -> Unit, onMenu: () -> Unit) {
     Row(
@@ -167,7 +168,7 @@ private fun Header(onProfile: () -> Unit, onMenu: () -> Unit) {
             .padding(top = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoundIconButton("☰", "Menu", onMenu)
+        RoundIconButton("Menu", onMenu) { MenuIcon() }
         Text(
             "Select table",
             fontSize = 18.sp,
@@ -175,7 +176,7 @@ private fun Header(onProfile: () -> Unit, onMenu: () -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f),
         )
-        RoundIconButton("☺", "Profile", onProfile)
+        RoundIconButton("Profile", onProfile) { PersonIcon() }
     }
 }
 

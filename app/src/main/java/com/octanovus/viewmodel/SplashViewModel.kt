@@ -36,6 +36,8 @@ data class SplashState(
     val needsPinSetup: Boolean = false,
     /** The restaurant's name from the desktop (last known one while it is not reachable). */
     val restaurantName: String = "",
+    /** Quick open is on and the app is sending the kept PIN itself: the keypad is hidden. */
+    val autoUnlocking: Boolean = false,
 )
 
 class SplashViewModel(app: Application) : AndroidViewModel(app) {
@@ -113,7 +115,7 @@ class SplashViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(checking = true, statusError = null) }
             val result = api.health()
             if (result is ApiResult.Ok) {
-                // PROPOSED: /api/health (with the device token) returns `restaurantName`.
+                // /api/health (with the device token) returns `restaurantName`.
                 val name = listOf("restaurantName", "outletName", "businessName")
                     .map { key -> result.value.optString(key).trim() }
                     .firstOrNull { n -> n.isNotEmpty() && n != "null" }
@@ -148,7 +150,13 @@ class SplashViewModel(app: Application) : AndroidViewModel(app) {
         when (val result = api.pinStatus()) {
             is ApiResult.Ok -> {
                 prefs.pinSet = result.value.pinSet
-                if (!result.value.pinSet) _state.update { it.copy(needsPinSetup = true) }
+                if (!result.value.pinSet) {
+                    prefs.disableQuickOpen()
+                    _state.update { it.copy(needsPinSetup = true) }
+                } else {
+                    // Quick open: unlock with the kept PIN, no keypad.
+                    prefs.savedPin?.takeIf { prefs.quickOpen }?.let { unlock(it, auto = true) }
+                }
             }
             is ApiResult.Err -> if (result.code == 401 || result.code == 403) {
                 prefs.clearPairing()
@@ -173,9 +181,48 @@ class SplashViewModel(app: Application) : AndroidViewModel(app) {
     fun submitPin() {
         val current = _state.value
         if (current.busy || current.pin.length < MIN_PIN || !current.reachable) return
-        viewModelScope.launch {
-            _state.update { it.copy(busy = true, pinError = null) }
-            val result = api.loginWithPin(current.pin)
+        viewModelScope.launch { unlock(current.pin, auto = false) }
+    }
+
+
+    /**
+     * Quick open, while the waiter is using the app: the desktop asked for the PIN again (idle
+     * 30 minutes, 12 hours, or a desktop restart). Unlocks with the kept PIN so the waiter stays on
+     * the same screen. False when quick open is off or the desktop refused: show the keypad then.
+     */
+    suspend fun silentUnlock(): Boolean {
+        val pin = prefs.savedPin?.takeIf { prefs.quickOpen } ?: return false
+        return when (val result = api.loginWithPin(pin)) {
+            is ApiResult.Ok -> true
+            is ApiResult.Err -> {
+                // Wrong or reset PIN: stop sending it. A network error keeps quick open for next time.
+                if (result.apiCode == "WRONG_PIN" || result.apiCode == "PIN_NOT_SET") prefs.disableQuickOpen()
+                false
+            }
+        }
+    }
+
+    private suspend fun unlock(pin: String, auto: Boolean) {
+        run {
+            _state.update { it.copy(busy = true, pinError = null, autoUnlocking = auto) }
+            val result = api.loginWithPin(pin)
+            if (auto && result is ApiResult.Err &&
+                (result.apiCode == "WRONG_PIN" || result.apiCode == "PIN_NOT_SET")
+            ) {
+                // The PIN was changed or reset on the desktop: forget it and ask the waiter.
+                prefs.disableQuickOpen()
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        autoUnlocking = false,
+                        pin = "",
+                        needsPinSetup = result.apiCode == "PIN_NOT_SET",
+                        pinError = if (result.apiCode == "WRONG_PIN")
+                            "Your PIN was changed. Enter it to continue. The PIN screen is on again." else null,
+                    )
+                }
+                return
+            }
             if (result is ApiResult.Ok) {
                 // Currency and locale for prices. Best effort: the defaults are INR and en-IN.
                 (api.me() as? ApiResult.Ok)?.value?.let {
@@ -185,22 +232,25 @@ class SplashViewModel(app: Application) : AndroidViewModel(app) {
             if (result is ApiResult.Err && result.code == 401) {
                 // DEVICE_REVOKED (15 wrong PINs) or a revoked token.
                 prefs.clearPairing()
-                _state.update { it.copy(busy = false, pin = "", revoked = true) }
-                return@launch
+                _state.update { it.copy(busy = false, autoUnlocking = false, pin = "", revoked = true) }
+                return
             }
             _state.update {
                 when (result) {
                     is ApiResult.Ok -> it.copy(
                         busy = false,
+                        autoUnlocking = false,
                         pin = "",
                         signedInAs = prefs.pairedUserName?.takeIf { n -> n.isNotBlank() } ?: "Waiter",
                     )
                     is ApiResult.Err -> if (result.apiCode == "PIN_NOT_SET") it.copy(
                         busy = false,
+                        autoUnlocking = false,
                         pin = "",
                         needsPinSetup = true,
                     ) else it.copy(
                         busy = false,
+                        autoUnlocking = false,
                         pin = "",
                         pinError = pinErrorText(result),
                     )

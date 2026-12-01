@@ -39,15 +39,20 @@ import com.octanovus.ui.SplashScreen
 import com.octanovus.ui.ViewOrderScreen
 import com.octanovus.viewmodel.PlacedOrder
 import com.octanovus.ui.OrderSentScreen
+import com.octanovus.ui.ProfileScreen
 import com.octanovus.ui.TablesScreen
 import com.octanovus.viewmodel.CartViewModel
+import com.octanovus.viewmodel.PairViewModel
+import com.octanovus.viewmodel.SetPinViewModel
 import com.octanovus.viewmodel.SplashViewModel
 import com.octanovus.viewmodel.TablesViewModel
 
 /** The screens so far, in order for a new phone. */
-enum class Stage { PAIR, SET_PIN, PIN_LOGIN, TABLES, MENU, VIEW_ORDER, ORDER_SENT, MY_ORDERS, CUSTOMER, NOTIFICATIONS }
+enum class Stage { PAIR, SET_PIN, PIN_LOGIN, TABLES, MENU, VIEW_ORDER, ORDER_SENT, MY_ORDERS, CUSTOMER, NOTIFICATIONS, PROFILE }
 
 private const val PIN_TIMEOUT_NOTICE = "You were signed out after being idle. Enter your PIN to continue."
+
+private const val SIGNED_OUT_NOTICE = "You signed out. Pair this phone again to use it."
 
 private const val REMOVED_NOTICE = "This phone was removed from the desktop. Pair it again to continue."
 
@@ -69,6 +74,10 @@ class MainActivity : ComponentActivity() {
 
     private fun startEventService() {
         ContextCompat.startForegroundService(this, Intent(this, EventService::class.java))
+    }
+
+    private fun stopEventService() {
+        stopService(Intent(this, EventService::class.java))
     }
 
     private fun askNotificationPermission() {
@@ -114,6 +123,8 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         var notice by remember { mutableStateOf<String?>(null) }
+                        // Goes up on each sign-out so pairing and PIN setup start from fresh forms, not the finished ones.
+                        var pairRound by remember { mutableStateOf(0) }
                         var selectedTable by remember { mutableStateOf<TableInfo?>(null) }
                         var placedOrder by remember { mutableStateOf<PlacedOrder?>(null) }
                         val cartVm: CartViewModel = viewModel()
@@ -134,6 +145,11 @@ class MainActivity : ComponentActivity() {
                             if (!pinExpired) return@LaunchedEffect
                             Session.acknowledgeExpired()
                             if (stage !in listOf(Stage.PAIR, Stage.SET_PIN, Stage.PIN_LOGIN)) {
+                                // PIN screen turned off: unlock again with the kept PIN and stay here.
+                                if (splashVm.silentUnlock()) {
+                                    startEventService()
+                                    return@LaunchedEffect
+                                }
                                 splashVm.resetForRelogin()
                                 pinNotice = PIN_TIMEOUT_NOTICE
                                 stage = Stage.PIN_LOGIN
@@ -169,7 +185,7 @@ class MainActivity : ComponentActivity() {
                                 Stage.MENU, Stage.CUSTOMER, Stage.VIEW_ORDER, Stage.ORDER_SENT ->
                                     pendingTable.value = null
                                 // Go to the grid first so the tables load, then open the table.
-                                Stage.MY_ORDERS, Stage.NOTIFICATIONS -> stage = Stage.TABLES
+                                Stage.MY_ORDERS, Stage.NOTIFICATIONS, Stage.PROFILE -> stage = Stage.TABLES
                                 Stage.TABLES -> {
                                     val table = tablesState.tables.firstOrNull { it.number == wanted }
                                     if (table != null) {
@@ -187,11 +203,30 @@ class MainActivity : ComponentActivity() {
                                 onBack = { stage = notificationsBack },
                                 onOpenTable = { number -> pendingTable.value = number },
                             )
+                            Stage.PROFILE -> ProfileScreen(
+                                onBack = { stage = Stage.TABLES },
+                                onSignedOut = {
+                                    // The pairing is already forgotten: stop alerts, empty the cart, pair again.
+                                    stopEventService()
+                                    cartVm.reset()
+                                    selectedTable = null
+                                    placedOrder = null
+                                    takeawayFrom = null
+                                    splashVm.resetForRelogin()
+                                    notice = SIGNED_OUT_NOTICE
+                                    pairRound++
+                                    stage = Stage.PAIR
+                                },
+                            )
                             Stage.PAIR -> PairScreen(
                                 onPaired = { notice = null; stage = Stage.SET_PIN },
                                 notice = notice,
+                                vm = viewModel<PairViewModel>(key = "pair-$pairRound"),
                             )
-                            Stage.SET_PIN -> SetPinScreen(onDone = { stage = Stage.PIN_LOGIN })
+                            Stage.SET_PIN -> SetPinScreen(
+                                onDone = { stage = Stage.PIN_LOGIN },
+                                vm = viewModel<SetPinViewModel>(key = "pin-$pairRound"),
+                            )
                             Stage.PIN_LOGIN -> SplashScreen(
                                 notice = pinNotice,
                                 onSignedIn = { pinNotice = null; stage = Stage.TABLES },
@@ -286,7 +321,7 @@ class MainActivity : ComponentActivity() {
                                     notificationsBack = Stage.TABLES
                                     stage = Stage.NOTIFICATIONS
                                 },
-                                onProfile = { toast("Settings screen comes next.") },
+                                onProfile = { stage = Stage.PROFILE },
                                 onUnpaired = {
                                     notice = REMOVED_NOTICE
                                     stage = Stage.PAIR

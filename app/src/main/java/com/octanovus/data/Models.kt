@@ -22,6 +22,13 @@ data class TableInfo(
     val deliverTo: String? = null,
     /** The open orders (rounds) of the running bill, oldest first. Empty when the table is free. */
     val orders: List<OrderRef> = emptyList(),
+    /**
+     * PROPOSED desktop field `pendingSince`: when the oldest round that still has a dish to serve
+     * was placed. Null when every dish is served. Only meaningful when [pendingKnown] is true.
+     */
+    val pendingSince: Instant? = null,
+    /** True when the desktop sent `pendingSince`. Older desktops do not, and the phone works it out. */
+    val pendingKnown: Boolean = false,
 ) {
     val isAvailable: Boolean get() = status == STATUS_AVAILABLE
     val isOccupied: Boolean get() = status == STATUS_OCCUPIED
@@ -110,6 +117,9 @@ fun JSONObject.toTables(): List<TableInfo> {
             openRounds = if (released) 0 else t.optJSONArray("orders")?.length() ?: 0,
             orders = if (released) emptyList() else t.optJSONArray("orders").toOrderRefs(),
             capacity = if (!t.has("capacity") || t.isNull("capacity")) null else t.optInt("capacity").takeIf { it > 0 },
+            pendingKnown = !released && t.has("pendingSince"),
+            pendingSince = if (released || !t.has("pendingSince") || t.isNull("pendingSince")) null
+                else parseInstant(t.optString("pendingSince")),
         )
     }
     return list.sortedWith(

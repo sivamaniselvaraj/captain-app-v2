@@ -47,6 +47,19 @@ data class OrderItem(
     val note: String = "",
 )
 
+/** Dish steps that mean the dish no longer waits for the waiter, besides the desktop's final steps. */
+private val DONE_STEPS = setOf("served", "cancelled")
+
+/**
+ * True while the order still has a dish to bring to the table. Served and cancelled dishes do not
+ * count, so an order stops being late the moment its last live dish is served.
+ * [finalCodes] are the step codes the desktop marks `isFinal`.
+ */
+fun MyOrder.hasDishesToServe(finalCodes: Set<String>): Boolean {
+    fun done(step: String) = step in finalCodes || step.lowercase() in DONE_STEPS
+    return if (items.isEmpty()) !done(step) else items.any { !done(it.step) }
+}
+
 /** An order this device placed, from GET /api/orders/mine. */
 data class MyOrder(
     val orderId: String,

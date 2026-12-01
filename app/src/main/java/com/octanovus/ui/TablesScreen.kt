@@ -256,11 +256,15 @@ private fun TableGrid(
                 }
             }
             items(tables, key = { it.tableId }) { table ->
-                val minutes = elapsedMinutes(table.since, s.now)
+                // Only rounds with dishes still to serve count, so a served late round stops
+                // colouring the table. Worked out again on every poll.
+                val allServed = s.isAllServed(table)
+                val minutes = elapsedMinutes(s.waitingSince(table), s.now)
                 TableTile(
                     table = table,
                     minutes = minutes,
-                    level = s.levels.levelAt(minutes),
+                    level = if (allServed) null else s.levels.levelAt(minutes),
+                    allServed = allServed,
                     onClick = { onTableSelected(table) },
                     onViewOrders = { onViewOrders(table) },
                 )
@@ -276,6 +280,7 @@ private fun TableTile(
     level: OverdueLevel?,
     onClick: () -> Unit,
     onViewOrders: () -> Unit = {},
+    allServed: Boolean = false,
 ) {
     val shape = RoundedCornerShape(16.dp)
     val base = Modifier
@@ -285,9 +290,10 @@ private fun TableTile(
 
     when {
         table.isOccupied -> {
-            val background = parseColor(level?.color, Ink)
+            val background = if (allServed) ServedBlue else parseColor(level?.color, Ink)
             val textColor = if (background.luminance() > 0.5f) Ink else Color.White
             val label = level?.name?.uppercase()
+            val waited = if (allServed) ALL_SERVED else formatElapsed(minutes)
             val summary = listOfNotNull(label, formatMoney(table.total)).joinToString(" · ")
             Box {
                 Column(
@@ -297,7 +303,7 @@ private fun TableTile(
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                         .semantics {
                             contentDescription = "Table ${table.number}, occupied, " +
-                                "${level?.name ?: "no level"}, ${formatElapsed(minutes)}, " +
+                                "${level?.name ?: "no level"}, $waited, " +
                                 "${formatMoney(table.total)} rupees"
                         },
                     verticalArrangement = Arrangement.SpaceBetween,
@@ -305,7 +311,7 @@ private fun TableTile(
                     // The top-right corner belongs to the receipt button, so the time moves down.
                     Text(table.number, color = textColor, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(formatElapsed(minutes), color = textColor, fontSize = 12.sp)
+                        Text(waited, color = textColor, fontSize = 12.sp)
                         Text(summary, color = textColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -361,6 +367,10 @@ private fun TableTile(
         }
     }
 }
+
+/** Colour of an occupied table whose every dish is served. Same as My orders. */
+private val ServedBlue = Color(0xFF34495E)
+private const val ALL_SERVED = "All served"
 
 @Composable
 private fun Legend(levels: List<OverdueLevel>) {

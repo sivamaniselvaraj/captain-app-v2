@@ -7,11 +7,14 @@ import com.octanovus.data.ApiClient
 import com.octanovus.data.ApiResult
 import com.octanovus.data.AppPrefs
 import com.octanovus.data.LiveUpdates
+import com.octanovus.data.MyOrder
 import com.octanovus.data.OverdueLevel
 import com.octanovus.data.ServerClock
 import com.octanovus.data.TableInfo
+import com.octanovus.data.hasDishesToServe
 import com.octanovus.data.toLevels
 import com.octanovus.data.toMyOrders
+import com.octanovus.data.toSteps
 import com.octanovus.data.toTables
 import kotlinx.coroutines.coroutineScope
 
@@ -37,7 +40,36 @@ data class TablesState(
     val unauthorised: Boolean = false,
     /** The desktop reports mode "offline" (no internet there). Ordering still works. */
     val offlineMode: Boolean = false,
+    /** This waiter's open orders with each dish's step, from GET /api/orders/mine. */
+    val myOrders: List<MyOrder> = emptyList(),
+    /** Step codes the desktop marks final (normally "served"). */
+    val finalCodes: Set<String> = setOf("served"),
 ) {
+    /**
+     * When the oldest round on [table] that still has a dish to serve was placed. Null when the
+     * table is free or every dish is served. Worked out fresh on every poll, so a table stops
+     * showing late as soon as its late round is served.
+     *
+     * 1. The desktop's `pendingSince`, when it sends it (proposed field).
+     * 2. Otherwise, when every round on the table is one of this waiter's orders, the dish steps
+     *    from /api/orders/mine.
+     * 3. Otherwise the table's `since` (first round of the bill), as before: the phone cannot see
+     *    the dish steps of another waiter's rounds.
+     */
+    fun waitingSince(table: TableInfo): Instant? {
+        if (!table.isOccupied) return null
+        if (table.pendingKnown) return table.pendingSince
+        val mine = myOrders.associateBy { it.orderId }
+        val rounds = table.orders.map { mine[it.orderId] ?: return table.since }
+        if (rounds.isEmpty()) return table.since
+        val waiting = rounds.filter { it.hasDishesToServe(finalCodes) }
+        if (waiting.any { it.placedAt == null }) return table.since
+        return waiting.mapNotNull { it.placedAt }.minOrNull()
+    }
+
+    /** An occupied table whose every dish is served: no overdue level applies. */
+    fun isAllServed(table: TableInfo): Boolean = table.isOccupied && waitingSince(table) == null
+
     val floors: List<String> get() = tables.map { it.floor.ifBlank { DEFAULT_FLOOR } }.distinct()
     /** The chosen floor, or [ALL_FLOORS]. Shows all tables until a floor is chosen. */
     val activeFloor: String get() = selectedFloor?.takeIf { it in floors } ?: ALL_FLOORS
@@ -63,6 +95,9 @@ class TablesViewModel(app: Application) : AndroidViewModel(app) {
     private val api = ApiClient(prefs)
 
     private var etag: String? = null
+    private var mineEtag: String? = null
+    /** False once the desktop answers 404 for /api/orders/mine (an older desktop). */
+    private var mineSupported = true
 
     private val _state = MutableStateFlow(TablesState())
     val state: StateFlow<TablesState> = _state.asStateFlow()
@@ -103,6 +138,7 @@ class TablesViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun doRefresh(): Long {
         if (_state.value.levels.isEmpty() || now() - levelsLoadedAt > LEVELS_EVERY_MS) loadLevels()
         checkMode()
+        loadMyOrders()
 
         return when (val result = api.getIfChanged("/api/tables", etag)) {
             is ApiResult.Ok -> {
@@ -146,7 +182,23 @@ class TablesViewModel(app: Application) : AndroidViewModel(app) {
             levelsLoadedAt = now()
             ServerClock.sync(result.value.optString("serverTime"))
             val levels = result.value.toLevels()
-            _state.update { it.copy(levels = levels) }
+            val finals = result.value.toSteps().filter { it.isFinal }.map { it.code }.toSet()
+            _state.update { it.copy(levels = levels, finalCodes = finals.ifEmpty { setOf("served") }) }
+        }
+    }
+
+    /**
+     * This waiter's orders, so a table whose late round is served stops showing late.
+     * A failure keeps the last list: the grid itself does not depend on this call.
+     */
+    private suspend fun loadMyOrders() {
+        if (!mineSupported) return
+        when (val result = api.getIfChanged("/api/orders/mine", mineEtag)) {
+            is ApiResult.Ok -> {
+                mineEtag = result.value.etag
+                result.value.json?.let { json -> _state.update { it.copy(myOrders = json.toMyOrders()) } }
+            }
+            is ApiResult.Err -> if (result.code == 404) mineSupported = false
         }
     }
 
